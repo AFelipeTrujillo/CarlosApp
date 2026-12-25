@@ -35,7 +35,7 @@ type Handlers struct {
 
 func NewHandlers(authService *services.AuthService, postService *services.PostService, renderer domain.MarkdownRenderer) (*Handlers, error) {
 	pages := map[string]*template.Template{}
-	for _, name := range []string{"login.html", "feed.html", "post.html", "editor.html", "message.html"} {
+	for _, name := range []string{"login.html", "feed.html", "post.html", "editor.html", "delete.html", "message.html"} {
 		tmpl, err := template.ParseFS(templates.FS, "layout.html", name)
 		if err != nil {
 			return nil, err
@@ -186,6 +186,23 @@ func (h *Handlers) UpdatePost(w http.ResponseWriter, r *http.Request, user domai
 		return
 	}
 	http.Redirect(w, r, "/posts/"+post.Slug, http.StatusSeeOther)
+}
+
+func (h *Handlers) ConfirmDeletePost(w http.ResponseWriter, r *http.Request, user domain.User) {
+	post, err := h.posts.GetBySlug(r.Context(), user, r.PathValue("slug"))
+	if err != nil {
+		h.notFound(w, user)
+		return
+	}
+	if post.AuthorID != user.ID {
+		h.render(w, http.StatusForbidden, "message.html", pageData{Title: "No permitido", User: &user, Heading: "No permitido", Message: "Solo el autor puede borrar este post."})
+		return
+	}
+	h.render(w, http.StatusOK, "delete.html", pageData{
+		Title: "Borrar post",
+		User:  &user,
+		Post:  post,
+	})
 }
 
 func (h *Handlers) DeletePost(w http.ResponseWriter, r *http.Request, user domain.User) {

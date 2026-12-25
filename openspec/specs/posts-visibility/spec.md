@@ -1,10 +1,10 @@
-# Spec Delta
+# posts-visibility Specification
 
 ## Purpose
 
 Define la visibilidad `family` y `private` de los posts de texto de CarlosApp para que cada miembro autenticado vea el feed familiar y solo el autor vea su diario personal.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Autenticación obligatoria para posts
 El sistema SHALL exigir una sesión autenticada para listar, leer, crear, editar o borrar posts. Un visitante sin sesión MUST NOT recibir el contenido de ningún post.
@@ -80,6 +80,25 @@ El sistema SHALL permitir crear un post únicamente a un miembro autenticado, as
 #### Scenario: Otro miembro intenta editar un post private ajeno
 - **WHEN** un miembro autenticado distinto del autor intenta editar o borrar un post `private` ajeno
 - **THEN** el sistema responde igual que ante un post inexistente y el post permanece sin cambios
+
+### Requirement: Confirmación antes de borrar un post
+El sistema SHALL mostrar al autor una página de confirmación en español antes de borrar un post. Si el autor cancela, el sistema MUST NOT borrar el post. Si el autor confirma, el sistema SHALL borrar el post solo cuando se cumplen las reglas de autoría ya definidas. La confirmación MUST NOT permitir que otro miembro borre un post ajeno.
+
+#### Scenario: Autor confirma el borrado
+- **WHEN** el autor autenticado abre la confirmación de borrado de su post y confirma la acción
+- **THEN** el post se borra y deja de aparecer en el feed y el detalle
+
+#### Scenario: Autor cancela el borrado
+- **WHEN** el autor autenticado abre la confirmación de borrado de su post y cancela
+- **THEN** el post permanece sin cambios y sigue visible según su visibilidad
+
+#### Scenario: Otro miembro no abre la confirmación de un post family ajeno
+- **WHEN** un miembro autenticado distinto del autor solicita la confirmación de borrado de un post `family` ajeno
+- **THEN** el sistema rechaza la operación y el post permanece sin cambios
+
+#### Scenario: Otro miembro no abre la confirmación de un post private ajeno
+- **WHEN** un miembro autenticado distinto del autor solicita la confirmación de borrado de un post `private` ajeno
+- **THEN** el sistema responde igual que ante un post inexistente y no revela que el post existe
 
 ### Requirement: Renderizado Markdown sanitizado
 El sistema SHALL renderizar el cuerpo Markdown de un post visible a HTML y MUST eliminar marcado o scripts que permitan XSS antes de mostrarlo. El contenido sanitizado SHALL ser el único HTML del post que ve el lector.

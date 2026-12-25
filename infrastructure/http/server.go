@@ -34,6 +34,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /posts/{slug}", s.requireUser(s.handlers.ShowPost))
 	mux.Handle("GET /posts/{slug}/edit", s.requireUser(s.handlers.EditPostForm))
 	mux.Handle("POST /posts/{slug}", s.requireUser(s.handlers.UpdatePost))
+	mux.Handle("GET /posts/{slug}/delete", s.requireUser(s.handlers.ConfirmDeletePost))
 	mux.Handle("POST /posts/{slug}/delete", s.requireUser(s.handlers.DeletePost))
 	return mux
 }

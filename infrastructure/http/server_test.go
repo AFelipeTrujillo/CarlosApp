@@ -294,3 +294,121 @@ func TestOnlyAuthorCanChangeVisibilityOrDeleteAndXSSIsSanitized(t *testing.T) {
 		t.Fatalf("author delete status = %d", deleteOwn.StatusCode)
 	}
 }
+
+func TestDeleteConfirmationRequiresAuthorAndHidesPrivatePosts(t *testing.T) {
+	app := startTestApp(t)
+	ana := app.client(t)
+	luis := app.client(t)
+	guest := app.client(t)
+	login(t, ana, app.server.URL, "ana", "family-pass")
+	login(t, luis, app.server.URL, "luis", "admin-pass")
+
+	resp, err := ana.PostForm(app.server.URL+"/posts", url.Values{
+		"title": {"Foto familiar"}, "body": {"Todos pueden leer esto"}, "visibility": {"family"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	resp, err = ana.PostForm(app.server.URL+"/posts", url.Values{
+		"title": {"Diario de Ana"}, "body": {"Solo Ana lee esto"}, "visibility": {"private"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+
+	guestConfirm, err := guest.Get(app.server.URL + "/posts/foto-familiar/delete")
+	if err != nil {
+		t.Fatal(err)
+	}
+	guestBody := readBody(t, guestConfirm)
+	if guestConfirm.StatusCode != http.StatusSeeOther {
+		t.Fatalf("unauthenticated confirm status = %d", guestConfirm.StatusCode)
+	}
+	if strings.Contains(guestBody, "Foto familiar") {
+		t.Fatalf("unauthenticated confirm leaked title: %s", guestBody)
+	}
+
+	authorConfirm, err := ana.Get(app.server.URL + "/posts/foto-familiar/delete")
+	if err != nil {
+		t.Fatal(err)
+	}
+	authorConfirmBody := readBody(t, authorConfirm)
+	if authorConfirm.StatusCode != http.StatusOK {
+		t.Fatalf("author confirm status = %d", authorConfirm.StatusCode)
+	}
+	if !strings.Contains(authorConfirmBody, "¿Borrar este post?") || !strings.Contains(authorConfirmBody, "Foto familiar") {
+		t.Fatalf("author confirm page missing copy: %s", authorConfirmBody)
+	}
+	if !strings.Contains(authorConfirmBody, `method="post" action="/posts/foto-familiar/delete"`) {
+		t.Fatalf("confirm page missing delete POST: %s", authorConfirmBody)
+	}
+	if !strings.Contains(authorConfirmBody, `href="/posts/foto-familiar"`) {
+		t.Fatalf("confirm page missing cancel link: %s", authorConfirmBody)
+	}
+
+	cancel, err := ana.Get(app.server.URL + "/posts/foto-familiar")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cancelBody := readBody(t, cancel)
+	if cancel.StatusCode != http.StatusOK || !strings.Contains(cancelBody, "Todos pueden leer esto") {
+		t.Fatalf("cancel should keep the post: %d %s", cancel.StatusCode, cancelBody)
+	}
+
+	otherFamily, err := luis.Get(app.server.URL + "/posts/foto-familiar/delete")
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherFamilyBody := readBody(t, otherFamily)
+	if otherFamily.StatusCode != http.StatusForbidden {
+		t.Fatalf("non-author family confirm status = %d body %s", otherFamily.StatusCode, otherFamilyBody)
+	}
+
+	stillThere, err := ana.Get(app.server.URL + "/posts/foto-familiar")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stillThere.Body.Close()
+	if stillThere.StatusCode != http.StatusOK {
+		t.Fatalf("family post disappeared after rejected confirm: %d", stillThere.StatusCode)
+	}
+
+	privateConfirm, err := luis.Get(app.server.URL + "/posts/diario-de-ana/delete")
+	if err != nil {
+		t.Fatal(err)
+	}
+	privateBody := readBody(t, privateConfirm)
+	missing, err := luis.Get(app.server.URL + "/posts/no-existe/delete")
+	if err != nil {
+		t.Fatal(err)
+	}
+	missingBody := readBody(t, missing)
+	if privateConfirm.StatusCode != missing.StatusCode || privateConfirm.StatusCode != http.StatusNotFound {
+		t.Fatalf("private confirm status %d missing status %d", privateConfirm.StatusCode, missing.StatusCode)
+	}
+	if privateBody != missingBody {
+		t.Fatalf("private and missing confirm responses differ:\n%s\n%s", privateBody, missingBody)
+	}
+	if strings.Contains(privateBody, "Diario de Ana") || strings.Contains(privateBody, "Solo Ana lee esto") {
+		t.Fatalf("private confirm leaked content: %s", privateBody)
+	}
+
+	deleteOwn, err := ana.PostForm(app.server.URL+"/posts/foto-familiar/delete", url.Values{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	deleteOwn.Body.Close()
+	if deleteOwn.StatusCode != http.StatusSeeOther {
+		t.Fatalf("author delete status = %d", deleteOwn.StatusCode)
+	}
+	gone, err := ana.Get(app.server.URL + "/posts/foto-familiar")
+	if err != nil {
+		t.Fatal(err)
+	}
+	gone.Body.Close()
+	if gone.StatusCode != http.StatusNotFound {
+		t.Fatalf("confirmed delete left post visible: %d", gone.StatusCode)
+	}
+}

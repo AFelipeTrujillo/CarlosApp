@@ -5,9 +5,7 @@
   <div>{{.BodyHTML}}</div>
   {{if .CanEdit}}
     <p><a href="/posts/{{.Post.Slug}}/edit">Editar</a></p>
-    <form method="post" action="/posts/{{.Post.Slug}}/delete">
-      <button type="submit">Borrar</button>
-    </form>
+    <p><a href="/posts/{{.Post.Slug}}/delete">Borrar</a></p>
   {{end}}
 </article>
 {{end}}

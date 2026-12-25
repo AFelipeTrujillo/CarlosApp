@@ -41,3 +41,8 @@
 
 - [x] 7.1 Ejecutar `go test ./...` y verificar que todos los tests de dominio, servicio, repositorio, markdown y HTTP pasan
 - [x] 7.2 Arrancar la app con dos usuarios seed, crear un post `family` y uno `private`, y verificar en el navegador o con peticiones HTTP que el segundo usuario ve solo el `family` y que el autor ve ambos
+
+## 8. Confirmación al borrar
+
+- [x] 8.1 Añadir en el detalle un enlace a una página de confirmación en español (`GET /posts/{slug}/delete`) con confirmar y cancelar, y verificar que cancelar no borra el post y que confirmar envía el `POST` de borrado
+- [x] 8.2 Cubrir con tests HTTP que solo el autor abre la confirmación y borra, que un `private` ajeno responde como inexistente, y verificar en el navegador los escenarios de confirmar y cancelar

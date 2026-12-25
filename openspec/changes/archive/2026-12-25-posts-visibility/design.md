@@ -12,6 +12,7 @@ Este cambio introduce la primera rebanada ejecutable de CarlosApp: sesión míni
 
 - Encajar la visibilidad en la arquitectura hexagonal del README: reglas en `services/`, SQL en `infrastructure/db`, HTTP y plantillas en `infrastructure/http`.
 - Hacer cumplir la lectura tanto en consultas de listado como en detalle, edición y borrado.
+- Pedir confirmación en una página intermedia antes de borrar un post.
 - Dejar un arranque mínimo (login + seed de al menos dos usuarios) para poder verificar los escenarios de permisos.
 
 **Non-Goals:**
@@ -63,6 +64,13 @@ El cuerpo se guarda como Markdown. Al leer un post autorizado se renderiza y se 
 
 - Por qué: las specs exigen XSS y el README ya elige esas bibliotecas.
 - Alternativa descartada: renderizar Markdown sin sanitizar y confiar en `html/template`. El HTML de goldmark es de confianza solo después de bluemonday.
+
+### 7. Confirmar el borrado en una página intermedia
+
+Desde el detalle, **Borrar** abre una página de confirmación en español (`GET /posts/{slug}/delete`) con dos acciones: confirmar envía el `POST /posts/{slug}/delete` ya existente; cancelar vuelve al detalle sin mutar el post. Esa página exige sesión y las mismas reglas de visibilidad y `author_id` que el borrado. No depende de JavaScript.
+
+- Por qué: un clic accidental no debe borrar un recuerdo familiar, y la Pi debe poder usar la UI aunque el navegador no ejecute scripts.
+- Alternativa descartada: `confirm()` del navegador. Es más corto, pero el usuario pidió una confirmación explícita y una página funciona sin JavaScript. El servidor sigue siendo la autoridad: un POST directo autorizado todavía borra; la página es una salvaguarda de interfaz, no un permiso nuevo.
 
 ## Risks / Trade-offs
 

@@ -10,6 +10,7 @@ CarlosApp aún no tiene código ni especificaciones, y el README v1 exige un blo
 - Exigir sesión autenticada para listar, leer, crear, editar o borrar posts.
 - Aplicar la regla de lectura `visibility = 'family' OR (visibility = 'private' AND author_id = currentUserID)` en el feed y en el detalle.
 - Permitir que solo el autor cree posts, cambie su visibilidad y edite o borre sus propios posts.
+- Pedir confirmación al autor en una página intermedia antes de borrar un post. Si cancela, el post no se borra.
 - Ocultar la existencia de un post `private` ajeno con la misma respuesta de no encontrado que un post inexistente.
 - Renderizar el Markdown del post sanitizado contra XSS.
 - Dejar fuera de este cambio: etiquetas y filtrado, enlace a Jitsi, subida de imágenes, cabeceras destacadas y gestión avanzada de usuarios.
@@ -35,6 +36,6 @@ Supuestos registrados (el repositorio es greenfield):
 
 - Código nuevo según la estructura del README: `domain/` (`Post`, `Visibility`), `services/` (reglas de visibilidad), `infrastructure/db` (SQLite + sqlc), `infrastructure/auth` (sesión mínima), `infrastructure/markdown`, `infrastructure/http` y plantillas HTML en español.
 - Persistencia: tablas de usuarios y posts con columna `visibility` y `author_id`.
-- Superficie HTTP: login, feed, detalle, alta y edición de posts.
+- Superficie HTTP: login, feed, detalle, alta, edición, página de confirmación de borrado y borrado de posts.
 - Dependencias previstas: Go, `modernc.org/sqlite`, sqlc, `goldmark`, `bluemonday`.
 - Sin APIs públicas ni indexación externa; el acceso sigue siendo solo para la familia autenticada.
