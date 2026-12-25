@@ -1,32 +1,18 @@
 schema: spec-driven
-
-# Project context (optional)
-# This is shown to AI when creating artifacts.
-# Add your tech stack, conventions, style guides, domain knowledge, etc.
-# Example:
-#   context: |
-#     Tech stack: TypeScript, React, Node.js
-#     We use conventional commits
-#     Domain: e-commerce platform
-
-# Per-artifact rules (optional)
-# Add custom rules for specific artifacts.
-# Example:
-#   rules:
-#     proposal:
-#       - Keep proposals under 500 words
-#       - Always include a "Non-goals" section
-#     tasks:
-#       - Break tasks into chunks of max 2 hours
-
-# Per-operation guidance (optional)
-# Add advisory guidance for how apply and archive work should be conducted.
-# This is separate from artifact rules above.
-# Example:
-#   operations:
-#     apply:
-#       guidance:
-#         - Keep test summaries concise
-#     archive:
-#       guidance:
-#         - Summarize the archive outcome before finishing
+context: |
+  Proyecto: CarlosApp (blog familiar privado y self-hosted para Raspberry Pi 3B, 1 GB RAM).
+  Stack: Go, SQLite (modernc.org/sqlite sin CGO, WAL mode, blog.db), sqlc, net/http + html/template (embed.FS), goldmark + bluemonday.
+  Arquitectura: Monolito modular hexagonal (infrastructure -> services -> domain).
+  - domain/ sin dependencias externas ni de DB.
+  - services/ con reglas de negocio y visibilidad (family vs private del autor).
+  - infrastructure/ con adaptadores SQLite, auth (cookies HttpOnly/SameSite=Lax), markdown y HTTP.
+  Alcance v1: solo texto (sin subida de imágenes ni cabeceras destacadas).
+rules:
+  proposal:
+    - Redactar propuestas y resúmenes en español, concisos y enfocados en v1.
+  specs:
+    - Redactar specs y escenarios en español, manteniendo términos del dominio en inglés (family, private, author_id).
+    - Incluir escenarios verificables para permisos (family/private) y sanitización XSS.
+  code:
+    - Escribir todo el código (identificadores, tipos, funciones, errores, tests, comentarios técnicos y commits) en inglés.
+    - Mantener los textos visibles de la UI (plantillas HTML) en español salvo que se indique lo contrario.
