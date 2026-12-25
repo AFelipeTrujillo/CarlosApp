@@ -1,0 +1,13 @@
+{{define "content"}}
+<article class="card">
+  <h1>{{.Post.Title}}</h1>
+  <p class="muted">{{if eq .Post.Visibility "private"}}Privado{{else}}Familia{{end}}</p>
+  <div>{{.BodyHTML}}</div>
+  {{if .CanEdit}}
+    <p><a href="/posts/{{.Post.Slug}}/edit">Editar</a></p>
+    <form method="post" action="/posts/{{.Post.Slug}}/delete">
+      <button type="submit">Borrar</button>
+    </form>
+  {{end}}
+</article>
+{{end}}

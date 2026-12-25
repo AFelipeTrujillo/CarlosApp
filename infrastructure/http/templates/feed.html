@@ -1,0 +1,12 @@
+{{define "content"}}
+<h1>Publicaciones</h1>
+{{if not .Posts}}
+  <p class="muted">Todavía no hay posts visibles.</p>
+{{end}}
+{{range .Posts}}
+  <article class="card">
+    <h2><a href="/posts/{{.Slug}}">{{.Title}}</a></h2>
+    <p class="muted">{{if eq .Visibility "private"}}Privado{{else}}Familia{{end}}</p>
+  </article>
+{{end}}
+{{end}}

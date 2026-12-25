@@ -134,7 +134,41 @@ carlosapp/
 | `PORT` | HTTP port to listen on | `8080` |
 | `DB_PATH` | Path to the SQLite database file | `/var/lib/carlosapp/blog.db` |
 | `SESSION_SECRET` | Random secret key for signing sessions | `change-me-to-a-long-random-string` |
+| `SEED_FAMILY_USERNAME` | Initial family username, used only when the users table is empty | `ana` |
+| `SEED_FAMILY_PASSWORD` | Initial family password, used only when the users table is empty | `change-me-family` |
+| `SEED_ADMIN_USERNAME` | Initial admin username, used only when the users table is empty | `luis` |
+| `SEED_ADMIN_PASSWORD` | Initial admin password, used only when the users table is empty | `change-me-admin` |
 | `JITSI_URL` | Family Jitsi Meet room URL | `https://meet.jit.si/carlosapp-family-room` |
+
+## First run and seed users
+
+On an empty database the process creates two users from the seed variables: one with role `family` and one with role `admin`. Secrets stay in the environment; do not commit them.
+
+```bash
+export SESSION_SECRET='replace-with-a-long-random-string'
+export DB_PATH='./blog.db'
+export SEED_FAMILY_USERNAME='ana'
+export SEED_FAMILY_PASSWORD='replace-family-password'
+export SEED_ADMIN_USERNAME='luis'
+export SEED_ADMIN_PASSWORD='replace-admin-password'
+
+go run . seed
+```
+
+`SESSION_SECRET` is always required. The four `SEED_*` variables are required only while `users` is empty. Later startups skip seeding.
+
+## Change a password
+
+```bash
+export SESSION_SECRET='replace-with-a-long-random-string'
+export DB_PATH='./blog.db'
+export CURRENT_PASSWORD='replace-family-password'
+export NEW_PASSWORD='a-new-family-password'
+
+go run . passwd -username ana
+```
+
+Change both seed passwords after the first login or immediately after seeding.
 
 ---
 

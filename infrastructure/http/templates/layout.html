@@ -1,0 +1,38 @@
+{{define "layout"}}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Title}} · CarlosApp</title>
+  <style>
+    body { font-family: Georgia, serif; margin: 0; background: #f6f1e7; color: #2b241c; }
+    header, main { max-width: 760px; margin: 0 auto; padding: 1rem; }
+    header { display: flex; justify-content: space-between; align-items: center; }
+    a { color: #7a3e12; }
+    .card { background: #fff; border-radius: 8px; padding: 1rem 1.25rem; margin-bottom: 1rem; }
+    .muted { color: #6b6258; font-size: 0.9rem; }
+    label { display: block; margin-top: 0.75rem; }
+    input, textarea, select { width: 100%; padding: 0.5rem; margin-top: 0.25rem; }
+    button { margin-top: 1rem; padding: 0.5rem 0.9rem; }
+    .error { color: #9b1c1c; }
+  </style>
+</head>
+<body>
+  <header>
+    <strong><a href="/">CarlosApp</a></strong>
+    {{if .User}}
+    <nav>
+      <a href="/posts/new">Nuevo post</a>
+      <form action="/logout" method="post" style="display:inline">
+        <button type="submit">Salir</button>
+      </form>
+    </nav>
+    {{end}}
+  </header>
+  <main>
+    {{template "content" .}}
+  </main>
+</body>
+</html>
+{{end}}

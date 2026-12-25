@@ -1,0 +1,12 @@
+version: "2"
+sql:
+  - engine: "sqlite"
+    schema: "infrastructure/db/schema.sql"
+    queries: "infrastructure/db/queries.sql"
+    gen:
+      go:
+        package: "generated"
+        out: "infrastructure/db/generated"
+        sql_package: "database/sql"
+        emit_json_tags: false
+        emit_exact_table_names: false

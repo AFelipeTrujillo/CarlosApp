@@ -1,0 +1,21 @@
+{{define "content"}}
+<section class="card">
+  <h1>{{if .Post.Slug}}Editar post{{else}}Nuevo post{{end}}</h1>
+  {{if .Error}}<p class="error">{{.Error}}</p>{{end}}
+  <form method="post" action="{{.Action}}">
+    <label>Título
+      <input name="title" value="{{.Post.Title}}" required>
+    </label>
+    <label>Contenido
+      <textarea name="body" rows="12" required>{{.Post.BodyMarkdown}}</textarea>
+    </label>
+    <label>Visibilidad
+      <select name="visibility">
+        <option value="family" {{if ne .Post.Visibility "private"}}selected{{end}}>Familia</option>
+        <option value="private" {{if eq .Post.Visibility "private"}}selected{{end}}>Privado</option>
+      </select>
+    </label>
+    <button type="submit">Guardar</button>
+  </form>
+</section>
+{{end}}
