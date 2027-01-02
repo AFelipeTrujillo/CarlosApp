@@ -412,3 +412,159 @@ func TestDeleteConfirmationRequiresAuthorAndHidesPrivatePosts(t *testing.T) {
 		t.Fatalf("confirmed delete left post visible: %d", gone.StatusCode)
 	}
 }
+
+func TestAuthenticatedUserCreatesTaggedPostAndSeesHashtags(t *testing.T) {
+	app := startTestApp(t)
+	client := app.client(t)
+	login(t, client, app.server.URL, "ana", "family-pass")
+
+	resp, err := client.PostForm(app.server.URL+"/posts", url.Values{
+		"title":      {"Viaje a Berlin"},
+		"body":       {"Llegamos de noche."},
+		"visibility": {"family"},
+		"tags":       {"viajes, 2026, berlin"},
+	})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusSeeOther {
+		t.Fatalf("create status = %d", resp.StatusCode)
+	}
+
+	detail, err := client.Get(app.server.URL + "/posts/viaje-a-berlin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	detailBody := readBody(t, detail)
+	if detail.StatusCode != http.StatusOK {
+		t.Fatalf("detail status = %d", detail.StatusCode)
+	}
+	if !strings.Contains(detailBody, `#berlin`) || !strings.Contains(detailBody, `href="/tags/berlin"`) {
+		t.Fatalf("detail missing berlin hashtag: %s", detailBody)
+	}
+	if !strings.Contains(detailBody, `#viajes`) || !strings.Contains(detailBody, `href="/tags/viajes"`) {
+		t.Fatalf("detail missing viajes hashtag: %s", detailBody)
+	}
+
+	feed, err := client.Get(app.server.URL + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	feedBody := readBody(t, feed)
+	if !strings.Contains(feedBody, `#berlin`) || !strings.Contains(feedBody, `href="/tags/berlin"`) {
+		t.Fatalf("feed missing berlin hashtag: %s", feedBody)
+	}
+
+	tagPage, err := client.Get(app.server.URL + "/tags/berlin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tagBody := readBody(t, tagPage)
+	if tagPage.StatusCode != http.StatusOK || !strings.Contains(tagBody, "Viaje a Berlin") {
+		t.Fatalf("tag page failed: %d %s", tagPage.StatusCode, tagBody)
+	}
+}
+
+func TestTagPageHidesMissingAndPrivateOnlyTags(t *testing.T) {
+	app := startTestApp(t)
+	ana := app.client(t)
+	luis := app.client(t)
+	login(t, ana, app.server.URL, "ana", "family-pass")
+	login(t, luis, app.server.URL, "luis", "admin-pass")
+
+	resp, err := ana.PostForm(app.server.URL+"/posts", url.Values{
+		"title": {"Diario de Ana"}, "body": {"Solo Ana lee esto"}, "visibility": {"private"}, "tags": {"salud"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+
+	missing, err := luis.Get(app.server.URL + "/tags/no-existe")
+	if err != nil {
+		t.Fatal(err)
+	}
+	missingBody := readBody(t, missing)
+	privateOnly, err := luis.Get(app.server.URL + "/tags/salud")
+	if err != nil {
+		t.Fatal(err)
+	}
+	privateBody := readBody(t, privateOnly)
+	if missing.StatusCode != http.StatusNotFound || privateOnly.StatusCode != missing.StatusCode {
+		t.Fatalf("missing status %d private-only status %d", missing.StatusCode, privateOnly.StatusCode)
+	}
+	if privateBody != missingBody {
+		t.Fatalf("private-only and missing tag responses differ:\n%s\n%s", privateBody, missingBody)
+	}
+	if strings.Contains(privateBody, "Diario de Ana") || strings.Contains(privateBody, "salud") {
+		t.Fatalf("private-only tag leaked content: %s", privateBody)
+	}
+
+	authorPage, err := ana.Get(app.server.URL + "/tags/salud")
+	if err != nil {
+		t.Fatal(err)
+	}
+	authorBody := readBody(t, authorPage)
+	if authorPage.StatusCode != http.StatusOK || !strings.Contains(authorBody, "Diario de Ana") {
+		t.Fatalf("author should see private tagged post: %d %s", authorPage.StatusCode, authorBody)
+	}
+}
+
+func TestTagPageAuthNormalizationAndXSS(t *testing.T) {
+	app := startTestApp(t)
+	guest := app.client(t)
+	ana := app.client(t)
+	login(t, ana, app.server.URL, "ana", "family-pass")
+
+	resp, err := ana.PostForm(app.server.URL+"/posts", url.Values{
+		"title": {"Nota"}, "body": {"Texto visible"}, "visibility": {"family"},
+		"tags": {`berlin, <script>alert(1)</script>, <img src=x onerror=alert(1)>`},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+
+	guestPage, err := guest.Get(app.server.URL + "/tags/berlin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	guestBody := readBody(t, guestPage)
+	if guestPage.StatusCode != http.StatusSeeOther {
+		t.Fatalf("unauthenticated tag status = %d", guestPage.StatusCode)
+	}
+	if strings.Contains(guestBody, "Nota") || strings.Contains(strings.ToLower(guestBody), "berlin") {
+		t.Fatalf("unauthenticated tag page leaked content: %s", guestBody)
+	}
+
+	canonical, err := ana.Get(app.server.URL + "/tags/berlin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	canonicalBody := readBody(t, canonical)
+	mixed, err := ana.Get(app.server.URL + "/tags/Berlin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mixedBody := readBody(t, mixed)
+	if canonical.StatusCode != http.StatusOK || mixed.StatusCode != http.StatusOK {
+		t.Fatalf("tag status canonical=%d mixed=%d", canonical.StatusCode, mixed.StatusCode)
+	}
+	if !strings.Contains(canonicalBody, "Nota") || !strings.Contains(mixedBody, "Nota") {
+		t.Fatalf("normalized tag pages missing post:\n%s\n%s", canonicalBody, mixedBody)
+	}
+
+	detail, err := ana.Get(app.server.URL + "/posts/nota")
+	if err != nil {
+		t.Fatal(err)
+	}
+	detailBody := readBody(t, detail)
+	lower := strings.ToLower(detailBody)
+	if strings.Contains(lower, "<script") || strings.Contains(lower, "<img") || strings.Contains(lower, "onerror=") {
+		t.Fatalf("tag html still contains xss payload: %s", detailBody)
+	}
+	if !strings.Contains(detailBody, `#berlin`) {
+		t.Fatalf("normalized tag missing from detail: %s", detailBody)
+	}
+}

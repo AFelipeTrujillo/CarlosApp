@@ -16,6 +16,7 @@ type CreatePostInput struct {
 	Title        string
 	BodyMarkdown string
 	Visibility   string
+	Tags         string
 }
 
 // UpdatePostInput is the client-supplied payload for editing a post.
@@ -23,6 +24,7 @@ type UpdatePostInput struct {
 	Title        string
 	BodyMarkdown string
 	Visibility   string
+	Tags         string
 }
 
 // PostService enforces visibility and authorship rules.
@@ -55,6 +57,7 @@ func (s *PostService) Create(ctx context.Context, currentUser domain.User, input
 		Slug:         slug,
 		BodyMarkdown: input.BodyMarkdown,
 		Visibility:   visibility,
+		Tags:         domain.ParseTags(input.Tags),
 		CreatedAt:    now,
 		UpdatedAt:    now,
 	})
@@ -83,6 +86,27 @@ func (s *PostService) GetBySlug(ctx context.Context, currentUser domain.User, sl
 		return domain.Post{}, domain.ErrNotFound
 	}
 	return post, nil
+}
+
+func (s *PostService) ListByTag(ctx context.Context, currentUser domain.User, rawName string) ([]domain.Post, error) {
+	name := domain.NormalizeTag(rawName)
+	if name == "" {
+		return nil, domain.ErrNotFound
+	}
+	posts, err := s.posts.ListVisibleByTag(ctx, name, currentUser.ID)
+	if err != nil {
+		return nil, err
+	}
+	visible := make([]domain.Post, 0, len(posts))
+	for _, post := range posts {
+		if domain.CanRead(post, currentUser.ID) {
+			visible = append(visible, post)
+		}
+	}
+	if len(visible) == 0 {
+		return nil, domain.ErrNotFound
+	}
+	return visible, nil
 }
 
 func (s *PostService) Update(ctx context.Context, currentUser domain.User, slug string, input UpdatePostInput) (domain.Post, error) {
@@ -114,6 +138,7 @@ func (s *PostService) Update(ctx context.Context, currentUser domain.User, slug 
 	post.Slug = newSlug
 	post.BodyMarkdown = input.BodyMarkdown
 	post.Visibility = visibility
+	post.Tags = domain.ParseTags(input.Tags)
 	post.UpdatedAt = s.now().UTC()
 	return s.posts.Update(ctx, post)
 }

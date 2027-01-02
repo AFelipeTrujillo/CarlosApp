@@ -103,6 +103,26 @@ func (q *Queries) DeletePost(ctx context.Context, arg DeletePostParams) (int64, 
 	return result.RowsAffected()
 }
 
+const deletePostTags = `-- name: DeletePostTags :exec
+DELETE FROM post_tags WHERE post_id = ?
+`
+
+func (q *Queries) DeletePostTags(ctx context.Context, postID int64) error {
+	_, err := q.db.ExecContext(ctx, deletePostTags, postID)
+	return err
+}
+
+const getTagByName = `-- name: GetTagByName :one
+SELECT id, name FROM tags WHERE name = ?
+`
+
+func (q *Queries) GetTagByName(ctx context.Context, name string) (Tag, error) {
+	row := q.db.QueryRowContext(ctx, getTagByName, name)
+	var i Tag
+	err := row.Scan(&i.ID, &i.Name)
+	return i, err
+}
+
 const getUserByID = `-- name: GetUserByID :one
 SELECT id, username, password_hash, role
 FROM users
@@ -167,6 +187,97 @@ func (q *Queries) GetVisiblePostBySlug(ctx context.Context, arg GetVisiblePostBy
 	return i, err
 }
 
+const insertPostTag = `-- name: InsertPostTag :exec
+INSERT INTO post_tags (post_id, tag_id) VALUES (?, ?)
+`
+
+type InsertPostTagParams struct {
+	PostID int64
+	TagID  int64
+}
+
+func (q *Queries) InsertPostTag(ctx context.Context, arg InsertPostTagParams) error {
+	_, err := q.db.ExecContext(ctx, insertPostTag, arg.PostID, arg.TagID)
+	return err
+}
+
+const insertTag = `-- name: InsertTag :exec
+INSERT OR IGNORE INTO tags (name) VALUES (?)
+`
+
+func (q *Queries) InsertTag(ctx context.Context, name string) error {
+	_, err := q.db.ExecContext(ctx, insertTag, name)
+	return err
+}
+
+const listTagsByPostID = `-- name: ListTagsByPostID :many
+SELECT tags.name
+FROM post_tags
+INNER JOIN tags ON tags.id = post_tags.tag_id
+WHERE post_tags.post_id = ?
+ORDER BY post_tags.rowid
+`
+
+func (q *Queries) ListTagsByPostID(ctx context.Context, postID int64) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listTagsByPostID, postID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		items = append(items, name)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listVisiblePostTags = `-- name: ListVisiblePostTags :many
+SELECT post_tags.post_id, tags.name
+FROM post_tags
+INNER JOIN tags ON tags.id = post_tags.tag_id
+INNER JOIN posts ON posts.id = post_tags.post_id
+WHERE posts.visibility = 'family' OR (posts.visibility = 'private' AND posts.author_id = ?)
+ORDER BY post_tags.rowid
+`
+
+type ListVisiblePostTagsRow struct {
+	PostID int64
+	Name   string
+}
+
+func (q *Queries) ListVisiblePostTags(ctx context.Context, authorID int64) ([]ListVisiblePostTagsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listVisiblePostTags, authorID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListVisiblePostTagsRow
+	for rows.Next() {
+		var i ListVisiblePostTagsRow
+		if err := rows.Scan(&i.PostID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listVisiblePosts = `-- name: ListVisiblePosts :many
 SELECT id, author_id, title, slug, body_markdown, visibility, created_at, updated_at
 FROM posts
@@ -176,6 +287,53 @@ ORDER BY created_at DESC, id DESC
 
 func (q *Queries) ListVisiblePosts(ctx context.Context, authorID int64) ([]Post, error) {
 	rows, err := q.db.QueryContext(ctx, listVisiblePosts, authorID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Post
+	for rows.Next() {
+		var i Post
+		if err := rows.Scan(
+			&i.ID,
+			&i.AuthorID,
+			&i.Title,
+			&i.Slug,
+			&i.BodyMarkdown,
+			&i.Visibility,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listVisiblePostsByTag = `-- name: ListVisiblePostsByTag :many
+SELECT posts.id, posts.author_id, posts.title, posts.slug, posts.body_markdown, posts.visibility, posts.created_at, posts.updated_at
+FROM posts
+INNER JOIN post_tags ON post_tags.post_id = posts.id
+INNER JOIN tags ON tags.id = post_tags.tag_id
+WHERE tags.name = ?
+  AND (posts.visibility = 'family' OR (posts.visibility = 'private' AND posts.author_id = ?))
+ORDER BY posts.created_at DESC, posts.id DESC
+`
+
+type ListVisiblePostsByTagParams struct {
+	Name     string
+	AuthorID int64
+}
+
+func (q *Queries) ListVisiblePostsByTag(ctx context.Context, arg ListVisiblePostsByTagParams) ([]Post, error) {
+	rows, err := q.db.QueryContext(ctx, listVisiblePostsByTag, arg.Name, arg.AuthorID)
 	if err != nil {
 		return nil, err
 	}

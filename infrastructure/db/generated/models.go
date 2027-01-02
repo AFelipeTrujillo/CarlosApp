@@ -15,6 +15,16 @@ type Post struct {
 	UpdatedAt    string
 }
 
+type PostTag struct {
+	PostID int64
+	TagID  int64
+}
+
+type Tag struct {
+	ID   int64
+	Name string
+}
+
 type User struct {
 	ID           int64
 	Username     string

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"testing"
 
 	"carlosapp/domain"
@@ -17,6 +18,7 @@ type memoryPostRepo struct {
 func (m *memoryPostRepo) Create(_ context.Context, post domain.Post) (domain.Post, error) {
 	m.nextID++
 	post.ID = m.nextID
+	post.Tags = append([]string(nil), post.Tags...)
 	m.posts = append(m.posts, post)
 	return post, nil
 }
@@ -40,9 +42,26 @@ func (m *memoryPostRepo) GetVisibleBySlug(_ context.Context, slug string, curren
 	return domain.Post{}, domain.ErrNotFound
 }
 
+func (m *memoryPostRepo) ListVisibleByTag(_ context.Context, tagName string, currentUserID int64) ([]domain.Post, error) {
+	var out []domain.Post
+	for _, post := range m.posts {
+		if !domain.CanRead(post, currentUserID) {
+			continue
+		}
+		for _, tag := range post.Tags {
+			if tag == tagName {
+				out = append(out, post)
+				break
+			}
+		}
+	}
+	return out, nil
+}
+
 func (m *memoryPostRepo) Update(_ context.Context, post domain.Post) (domain.Post, error) {
 	for i, existing := range m.posts {
 		if existing.ID == post.ID && existing.AuthorID == post.AuthorID {
+			post.Tags = append([]string(nil), post.Tags...)
 			m.posts[i] = post
 			return post, nil
 		}
@@ -222,5 +241,143 @@ func TestUniqueSlug(t *testing.T) {
 	}
 	if second.Slug != fmt.Sprintf("%s-2", first.Slug) {
 		t.Fatalf("second slug = %q", second.Slug)
+	}
+}
+
+func TestCreateAndUpdateTags(t *testing.T) {
+	repo := &memoryPostRepo{}
+	service := NewPostService(repo)
+	ctx := context.Background()
+	author := domain.User{ID: 7, Username: "ana", Role: domain.RoleFamily}
+
+	withoutTags, err := service.Create(ctx, author, CreatePostInput{
+		AuthorID: 99, Title: "Sin tags", BodyMarkdown: "cuerpo",
+	})
+	if err != nil {
+		t.Fatalf("create without tags: %v", err)
+	}
+	if withoutTags.AuthorID != author.ID {
+		t.Fatalf("author_id = %d, want %d", withoutTags.AuthorID, author.ID)
+	}
+	if len(withoutTags.Tags) != 0 {
+		t.Fatalf("untagged post tags = %#v", withoutTags.Tags)
+	}
+
+	created, err := service.Create(ctx, author, CreatePostInput{
+		AuthorID: 99, Title: "Viaje", BodyMarkdown: "berlin",
+		Tags: "viajes, 2026, berlin",
+	})
+	if err != nil {
+		t.Fatalf("create with tags: %v", err)
+	}
+	if created.AuthorID != author.ID {
+		t.Fatalf("author_id = %d, want %d", created.AuthorID, author.ID)
+	}
+	if !reflect.DeepEqual(created.Tags, []string{"viajes", "2026", "berlin"}) {
+		t.Fatalf("created tags = %#v", created.Tags)
+	}
+
+	updated, err := service.Update(ctx, author, created.Slug, UpdatePostInput{
+		Title: "Viaje", BodyMarkdown: "berlin", Visibility: "family",
+		Tags: "Fin de Semana, berlin",
+	})
+	if err != nil {
+		t.Fatalf("update tags: %v", err)
+	}
+	if !reflect.DeepEqual(updated.Tags, []string{"fin-de-semana", "berlin"}) {
+		t.Fatalf("updated tags = %#v", updated.Tags)
+	}
+}
+
+func TestListByTagVisibility(t *testing.T) {
+	repo := &memoryPostRepo{}
+	service := NewPostService(repo)
+	ctx := context.Background()
+	author := domain.User{ID: 1, Role: domain.RoleFamily}
+	other := domain.User{ID: 2, Role: domain.RoleFamily}
+	admin := domain.User{ID: 3, Role: domain.RoleAdmin}
+
+	if _, err := service.Create(ctx, author, CreatePostInput{
+		Title: "Familiar", BodyMarkdown: "visible", Visibility: "family", Tags: "berlin",
+	}); err != nil {
+		t.Fatalf("create family: %v", err)
+	}
+	if _, err := service.Create(ctx, author, CreatePostInput{
+		Title: "Diario", BodyMarkdown: "secreto", Visibility: "private", Tags: "berlin, salud",
+	}); err != nil {
+		t.Fatalf("create private: %v", err)
+	}
+
+	authorPosts, err := service.ListByTag(ctx, author, "Berlin")
+	if err != nil {
+		t.Fatalf("author list: %v", err)
+	}
+	if len(authorPosts) != 2 {
+		t.Fatalf("author tagged posts = %d, want 2", len(authorPosts))
+	}
+
+	for _, user := range []domain.User{other, admin} {
+		posts, err := service.ListByTag(ctx, user, "berlin")
+		if err != nil {
+			t.Fatalf("user %d list: %v", user.ID, err)
+		}
+		if len(posts) != 1 || posts[0].Title != "Familiar" {
+			t.Fatalf("user %d tagged posts = %+v", user.ID, posts)
+		}
+		if _, err := service.ListByTag(ctx, user, "salud"); !errors.Is(err, domain.ErrNotFound) {
+			t.Fatalf("private-only tag for user %d = %v, want not found", user.ID, err)
+		}
+	}
+
+	if _, err := service.ListByTag(ctx, other, "no-existe"); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("missing tag = %v, want not found", err)
+	}
+	salud, err := service.ListByTag(ctx, author, "salud")
+	if err != nil {
+		t.Fatalf("author private tag: %v", err)
+	}
+	if len(salud) != 1 || salud[0].Title != "Diario" {
+		t.Fatalf("author salud = %+v", salud)
+	}
+}
+
+func TestOtherMemberCannotChangeTagsAndOrphanTagIsNotFound(t *testing.T) {
+	repo := &memoryPostRepo{}
+	service := NewPostService(repo)
+	ctx := context.Background()
+	author := domain.User{ID: 1, Role: domain.RoleFamily}
+	other := domain.User{ID: 2, Role: domain.RoleFamily}
+
+	post, err := service.Create(ctx, author, CreatePostInput{
+		Title: "Familiar", BodyMarkdown: "visible", Visibility: "family", Tags: "berlin",
+	})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+
+	if _, err := service.Update(ctx, other, post.Slug, UpdatePostInput{
+		Title: "Familiar", BodyMarkdown: "visible", Visibility: "family", Tags: "hack",
+	}); !errors.Is(err, domain.ErrForbidden) {
+		t.Fatalf("other edit tags = %v, want forbidden", err)
+	}
+	got, err := service.GetBySlug(ctx, author, post.Slug)
+	if err != nil {
+		t.Fatalf("reload: %v", err)
+	}
+	if !reflect.DeepEqual(got.Tags, []string{"berlin"}) {
+		t.Fatalf("tags changed by other member: %#v", got.Tags)
+	}
+
+	temp, err := service.Create(ctx, author, CreatePostInput{
+		Title: "Temporal", BodyMarkdown: "uno", Tags: "temporal",
+	})
+	if err != nil {
+		t.Fatalf("create temporal: %v", err)
+	}
+	if err := service.Delete(ctx, author, temp.Slug); err != nil {
+		t.Fatalf("delete temporal: %v", err)
+	}
+	if _, err := service.ListByTag(ctx, other, "temporal"); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("orphan tag = %v, want not found", err)
 	}
 }

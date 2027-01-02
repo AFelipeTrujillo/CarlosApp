@@ -52,3 +52,39 @@ WHERE id = ?
 
 -- name: SlugExists :one
 SELECT EXISTS(SELECT 1 FROM posts WHERE slug = ?);
+
+-- name: InsertTag :exec
+INSERT OR IGNORE INTO tags (name) VALUES (?);
+
+-- name: GetTagByName :one
+SELECT id, name FROM tags WHERE name = ?;
+
+-- name: DeletePostTags :exec
+DELETE FROM post_tags WHERE post_id = ?;
+
+-- name: InsertPostTag :exec
+INSERT INTO post_tags (post_id, tag_id) VALUES (?, ?);
+
+-- name: ListTagsByPostID :many
+SELECT tags.name
+FROM post_tags
+INNER JOIN tags ON tags.id = post_tags.tag_id
+WHERE post_tags.post_id = ?
+ORDER BY post_tags.rowid;
+
+-- name: ListVisiblePostTags :many
+SELECT post_tags.post_id, tags.name
+FROM post_tags
+INNER JOIN tags ON tags.id = post_tags.tag_id
+INNER JOIN posts ON posts.id = post_tags.post_id
+WHERE posts.visibility = 'family' OR (posts.visibility = 'private' AND posts.author_id = ?)
+ORDER BY post_tags.rowid;
+
+-- name: ListVisiblePostsByTag :many
+SELECT posts.id, posts.author_id, posts.title, posts.slug, posts.body_markdown, posts.visibility, posts.created_at, posts.updated_at
+FROM posts
+INNER JOIN post_tags ON post_tags.post_id = posts.id
+INNER JOIN tags ON tags.id = post_tags.tag_id
+WHERE tags.name = ?
+  AND (posts.visibility = 'family' OR (posts.visibility = 'private' AND posts.author_id = ?))
+ORDER BY posts.created_at DESC, posts.id DESC;

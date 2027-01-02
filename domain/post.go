@@ -31,6 +31,7 @@ type Post struct {
 	Slug         string
 	BodyMarkdown string
 	Visibility   Visibility
+	Tags         []string
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 }

@@ -36,6 +36,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("POST /posts/{slug}", s.requireUser(s.handlers.UpdatePost))
 	mux.Handle("GET /posts/{slug}/delete", s.requireUser(s.handlers.ConfirmDeletePost))
 	mux.Handle("POST /posts/{slug}/delete", s.requireUser(s.handlers.DeletePost))
+	mux.Handle("GET /tags/{name}", s.requireUser(s.handlers.ShowTag))
 	return mux
 }
 

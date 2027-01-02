@@ -9,6 +9,9 @@
     <label>Contenido
       <textarea name="body" rows="12" required>{{.Post.BodyMarkdown}}</textarea>
     </label>
+    <label>Tags
+      <input name="tags" value="{{.TagsValue}}" placeholder="viajes, 2026, berlin">
+    </label>
     <label>Visibilidad
       <select name="visibility">
         <option value="family" {{if ne .Post.Visibility "private"}}selected{{end}}>Familia</option>

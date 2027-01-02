@@ -2,6 +2,9 @@
 <article class="card">
   <h1>{{.Post.Title}}</h1>
   <p class="muted">{{if eq .Post.Visibility "private"}}Privado{{else}}Familia{{end}}</p>
+  {{if .Post.Tags}}
+  <p class="tags">{{range .Post.Tags}}<a href="/tags/{{.}}">#{{.}}</a> {{end}}</p>
+  {{end}}
   <div>{{.BodyHTML}}</div>
   {{if .CanEdit}}
     <p><a href="/posts/{{.Post.Slug}}/edit">Editar</a></p>

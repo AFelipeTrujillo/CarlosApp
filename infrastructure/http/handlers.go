@@ -13,16 +13,17 @@ import (
 )
 
 type pageData struct {
-	Title    string
-	User     *domain.User
-	Error    string
-	Posts    []domain.Post
-	Post     domain.Post
-	BodyHTML template.HTML
-	CanEdit  bool
-	Action   string
-	Heading  string
-	Message  string
+	Title     string
+	User      *domain.User
+	Error     string
+	Posts     []domain.Post
+	Post      domain.Post
+	BodyHTML  template.HTML
+	CanEdit   bool
+	Action    string
+	Heading   string
+	Message   string
+	TagsValue string
 }
 
 // Handlers serves the HTML application.
@@ -35,7 +36,7 @@ type Handlers struct {
 
 func NewHandlers(authService *services.AuthService, postService *services.PostService, renderer domain.MarkdownRenderer) (*Handlers, error) {
 	pages := map[string]*template.Template{}
-	for _, name := range []string{"login.html", "feed.html", "post.html", "editor.html", "delete.html", "message.html"} {
+	for _, name := range []string{"login.html", "feed.html", "post.html", "editor.html", "delete.html", "message.html", "tag.html"} {
 		tmpl, err := template.ParseFS(templates.FS, "layout.html", name)
 		if err != nil {
 			return nil, err
@@ -107,13 +108,15 @@ func (h *Handlers) CreatePost(w http.ResponseWriter, r *http.Request, user domai
 		Title:        r.FormValue("title"),
 		BodyMarkdown: r.FormValue("body"),
 		Visibility:   r.FormValue("visibility"),
+		Tags:         r.FormValue("tags"),
 	})
 	if err != nil {
 		h.render(w, http.StatusBadRequest, "editor.html", pageData{
-			Title:  "Nuevo post",
-			User:   &user,
-			Action: "/posts",
-			Error:  "Revisa el título, el contenido y la visibilidad.",
+			Title:     "Nuevo post",
+			User:      &user,
+			Action:    "/posts",
+			Error:     "Revisa el título, el contenido y la visibilidad.",
+			TagsValue: r.FormValue("tags"),
 			Post: domain.Post{
 				Title:        r.FormValue("title"),
 				BodyMarkdown: r.FormValue("body"),
@@ -156,10 +159,11 @@ func (h *Handlers) EditPostForm(w http.ResponseWriter, r *http.Request, user dom
 		return
 	}
 	h.render(w, http.StatusOK, "editor.html", pageData{
-		Title:  "Editar post",
-		User:   &user,
-		Post:   post,
-		Action: "/posts/" + post.Slug,
+		Title:     "Editar post",
+		User:      &user,
+		Post:      post,
+		Action:    "/posts/" + post.Slug,
+		TagsValue: strings.Join(post.Tags, ", "),
 	})
 }
 
@@ -172,6 +176,7 @@ func (h *Handlers) UpdatePost(w http.ResponseWriter, r *http.Request, user domai
 		Title:        r.FormValue("title"),
 		BodyMarkdown: r.FormValue("body"),
 		Visibility:   r.FormValue("visibility"),
+		Tags:         r.FormValue("tags"),
 	})
 	if errors.Is(err, domain.ErrNotFound) {
 		h.notFound(w, user)
@@ -220,6 +225,21 @@ func (h *Handlers) DeletePost(w http.ResponseWriter, r *http.Request, user domai
 		return
 	}
 	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+func (h *Handlers) ShowTag(w http.ResponseWriter, r *http.Request, user domain.User) {
+	name := domain.NormalizeTag(r.PathValue("name"))
+	posts, err := h.posts.ListByTag(r.Context(), user, r.PathValue("name"))
+	if err != nil {
+		h.notFound(w, user)
+		return
+	}
+	h.render(w, http.StatusOK, "tag.html", pageData{
+		Title:   "Posts con #" + name,
+		User:    &user,
+		Heading: "Posts con #" + name,
+		Posts:   posts,
+	})
 }
 
 func (h *Handlers) notFound(w http.ResponseWriter, user domain.User) {

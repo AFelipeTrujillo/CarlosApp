@@ -1,0 +1,12 @@
+{{define "content"}}
+<h1>{{.Heading}}</h1>
+{{range .Posts}}
+  <article class="card">
+    <h2><a href="/posts/{{.Slug}}">{{.Title}}</a></h2>
+    <p class="muted">{{if eq .Visibility "private"}}Privado{{else}}Familia{{end}}</p>
+    {{if .Tags}}
+    <p class="tags">{{range .Tags}}<a href="/tags/{{.}}">#{{.}}</a> {{end}}</p>
+    {{end}}
+  </article>
+{{end}}
+{{end}}
